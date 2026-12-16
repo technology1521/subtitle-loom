@@ -16,6 +16,8 @@
 
 [查看字幕漂移修复案例](https://technology1521.github.io/zh/notes/subtitle-drift/)，了解两点校时的判断方法。
 
+[首尾都对上了，第 4 句怎么还晚了 714 毫秒？](https://technology1521.github.io/zh/notes/subtitle-gap/) 在匀速漂移和片中停顿之间切换，再把第 4 句缩短一半，看看已经配对的字幕为什么拆成了两行。
+
 ## 让不同剪辑版本重新对齐
 
 虚构的车站场景中，A 轨版本删去了 6 秒对白，后面又多了 4 秒停顿。将[英文短版 SRT](examples/platform-short.en.srt) 导入 A 轨，[中文长版 VTT](examples/platform-long.zh.vtt) 导入 B 轨，然后打开 **分段校时**。

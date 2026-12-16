@@ -16,6 +16,8 @@
 
 [See the subtitle drift case study](https://technology1521.github.io/notes/subtitle-drift/) for the two-point repair.
 
+[Seven pairs, one line 714 ms late](https://technology1521.github.io/notes/subtitle-gap/) Switch between gradual drift and an extra pause. Shorten line four to see how an apparently aligned pair splits into two rows.
+
 ## Repair a shorter edit
 
 The fictional station scene has six seconds of dialogue removed in A and a four-second pause added later. Import [the shorter English SRT](examples/platform-short.en.srt) on A and [the longer Chinese VTT](examples/platform-long.zh.vtt) on B. Open **Scene cuts**.
