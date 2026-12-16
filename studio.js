@@ -17,6 +17,8 @@
   }
 
   const paths = {
+    folder: 'M2 7V5q0-2 2-2h5l3 3h8q2 0 2 2v2M2 7v12q0 2 2 2h15l3-11H5L2 20',
+    save: 'M5 3h11l5 5v11q0 2-2 2H5q-2 0-2-2V5q0-2 2-2zm2 1v5h9V4M7 21v-7h10v7',
     lock: 'M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2zm1 0V7a5 5 0 0 1 10 0v3m-5 5v2',
     download: 'M12 3v13m-5-5 5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3',
     globe: 'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M2 12h20M12 2q-8 10 0 20Q20 12 12 2Z',
@@ -68,7 +70,8 @@
   const content = $('content')
   const monitor = document.querySelector('.monitor')
   const backdrop = document.createElement('canvas')
-  const emptyTrack = () => ({ name: '', cues: [] })
+  const emptyTrack = () => ({ name: '', cues: [], source: '' })
+  const defaultPreferences = () => ({ format: 'srt', order: 'ab', keep: true })
   const original = () => ({ map: Loom.identity, offset: 0, anchors: null })
   let state = {}
   let filter = 'all', page = 0, filtered = [], corrected = [], rows = []
@@ -136,36 +139,37 @@
   $('lang').onclick = () => { lang = 1 - lang; translate() }
   $('help').onclick = () => {
     dialog('help')
-    for (const [heading, body] of [['basics', 'basicsBody'], ['timingHelp', 'timingBody'], ['reviewHelp', 'reviewBody']]) {
+    for (const [heading, body] of [['basics', 'basicsBody'], ['timingHelp', 'timingBody'], ['reviewHelp', 'reviewBody'], ['projectHelp', 'projectBody']]) {
       content.append(node('strong', '', t(heading)), node('p', '', t(body)))
     }
   }
 
   // Validate the complete result before committing any change to the workspace.
   function recalculate(next, seekTo, dismissMovie = false) {
-    const b = Loom.retime(next.b.cues, next.map, next.offset)
-    const aligned = Loom.align(next.a.cues, b)
+    install(Loom.prepare(next), seekTo, dismissMovie)
+  }
+  function install(project, seekTo, dismissMovie) {
     pause()
     if (dismissMovie) removeVideo(false)
-    state = next
-    corrected = b
-    rows = aligned
-    start = Math.min(0, b[0]?.start || 0)
-    duration = Math.max(maxEnd(next.a.cues), maxEnd(b), 0)
-    edits = false
+    state = project.state
+    corrected = project.corrected
+    rows = project.rows
+    start = Math.min(0, corrected[0]?.start || 0)
+    duration = Math.max(maxEnd(state.a.cues), maxEnd(corrected), 0)
+    edits = rows.some(row => row.edited)
     page = 0
     filter = 'all'
     $('search').value = ''
     selected = -1
-    position = Math.min(limit(), Math.max(0, seekTo ?? aligned[0]?.start ?? 0))
+    position = Math.min(limit(), Math.max(0, seekTo ?? rows[0]?.start ?? 0))
     if (hasMovie()) video.currentTime = position / 1000
     render()
   }
   function reset(sample) {
-    const track = src => ({ name: src.name, cues: Loom.parse(src.body) })
+    const track = src => ({ name: src.name, source: src.body, cues: Loom.parse(src.body) })
     const a = sample ? track(LoomSample.a) : emptyTrack()
     const b = sample ? track(LoomSample.b) : emptyTrack()
-    recalculate({ a, b, sample, ...original() }, sample ? 10550 : 0, true)
+    recalculate({ a, b, sample, preferences: defaultPreferences(), ...original() }, sample ? 10550 : 0, true)
   }
   $('sample').onclick = () => confirmChange(() => reset(true), true)
   $('new').onclick = () => confirmChange(() => reset(false), true)
@@ -190,7 +194,7 @@
     $('anchors').classList.toggle('active', !!state.anchors)
     show('rate', state.anchors ? (state.map.rate * 100).toFixed(2) + '%' : '')
     $('reset').disabled = !state.offset && !state.anchors
-    $('swap').disabled = $('export').disabled = !rows.length
+    $('swap').disabled = $('export').disabled = $('saveProject').disabled = !rows.length
     $('screen').classList.toggle('sample', state.sample && !movie)
     $('movie').replaceChildren(icon(movie ? 'x' : 'video'), node('span', '', t(movie ? 'removeVideo' : 'video')))
     $('play').disabled = !limit()
@@ -205,10 +209,10 @@
     if (!file) return
     try {
       if (file.size > Loom.MAX_BYTES) return notify('size')
-      const cues = Loom.parse(Loom.decode(await file.arrayBuffer()))
-      const track = { name: file.name, cues }
+      const source = Loom.decode(await file.arrayBuffer())
+      const track = { name: file.name, source, cues: Loom.parse(source) }
       confirmChange(() => {
-        const base = state.sample ? { a: emptyTrack(), b: emptyTrack() } : state
+        const base = state.sample ? { a: emptyTrack(), b: emptyTrack(), preferences: defaultPreferences() } : state
         try {
           recalculate({ ...base, [side]: track, sample: false, ...original() })
         } catch (err) { notify(err.code || 'fileFail', err) }
@@ -239,6 +243,7 @@
   }
   function timing(change) {
     $('offset').value = state.offset
+    if (Math.abs(change.offset) > 3599999999) return notify('range')
     confirmChange(() => {
       try { recalculate({ ...state, ...change }, position) }
       catch (err) { notify(err.code || 'error') }
@@ -440,8 +445,10 @@
         error.textContent = t('needText')
         return
       }
-      edits ||= row.a !== a || row.b !== b
-      Object.assign(row, { a, b })
+      if (row.a !== a || row.b !== b) {
+        edits = true
+        Object.assign(row, { a, b, edited: true })
+      }
       modal.close()
       filterRows()
       updateTime(position, true)
@@ -675,6 +682,43 @@
   video.onerror = () => { if (movie) { removeVideo(); notify('movieFail') } }
   video.onended = () => { updateTime(limit()); pause() }
 
+  function downloadFile(name, text, type) {
+    const link = node('a')
+    const url = URL.createObjectURL(new Blob([text], { type: type + ';charset=utf-8' }))
+    link.href = url
+    link.download = name
+    document.body.append(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 10000)
+  }
+  $('saveProject').onclick = () => {
+    try {
+      downloadFile(stem() + '.loom.json', Loom.saveProject(state, rows, position), 'application/json')
+      notify('projectSaved')
+    } catch (err) { notify(err.code === 'projectSize' ? 'projectSize' : 'error') }
+  }
+  async function openProject(file) {
+    if (file.size > Loom.MAX_PROJECT_BYTES) return notify('projectSize')
+    let project
+    try {
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
+      project = Loom.loadProject(text)
+    } catch (err) {
+      return notify(err.code === 'projectVersion' ? 'projectVersion' : 'projectInvalid')
+    }
+    confirmChange(() => {
+      install(project, project.playhead, true)
+      notify('projectOpened')
+    }, true)
+    if (modal.open) await new Promise(resolve => modal.addEventListener('close', resolve, { once: true }))
+  }
+  $('openProject').onclick = () => $('pickProject').click()
+  $('pickProject').onchange = e => {
+    const file = e.target.files[0]
+    e.target.value = ''
+    if (file) pending = pending.then(() => openProject(file))
+  }
   function select(id, values, initial) {
     const el = node('select')
     el.id = id
@@ -684,15 +728,15 @@
   }
   $('export').onclick = () => {
     dialog('export')
-    const format = select('format', [['srt', 'SRT'], ['vtt', 'WebVTT']], 'srt')
-    const order = select('order', [['ab', t('ab')], ['ba', t('ba')]], 'ab')
+    const format = select('format', [['srt', 'SRT'], ['vtt', 'WebVTT']], state.preferences.format)
+    const order = select('order', [['ab', t('ab')], ['ba', t('ba')]], state.preferences.order)
     const options = node('div', 'grid')
     options.append(inputLabel(t('format'), format), inputLabel(t('order'), order))
     const wrap = node('label', 'check')
     const keep = node('input')
     keep.type = 'checkbox'
     keep.id = 'keep'
-    keep.checked = true
+    keep.checked = state.preferences.keep
     wrap.append(keep, t('keep'))
     const summary = node('p')
     const preview = node('pre')
@@ -700,19 +744,13 @@
     content.append(options, wrap, summary, preview, warning)
     let result
     const button = actions('', () => {
-      const link = node('a')
       const type = format.value === 'vtt' ? 'text/vtt' : 'application/x-subrip'
-      const url = URL.createObjectURL(new Blob([result.text], { type: type + ';charset=utf-8' }))
-      link.href = url
-      link.download = stem() + '.bilingual.' + format.value
-      document.body.append(link)
-      link.click()
-      link.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 10000)
+      downloadFile(stem() + '.bilingual.' + format.value, result.text, type)
       modal.close()
     })
     function refresh() {
-      result = Loom.output(rows, { format: format.value, order: order.value, keep: keep.checked })
+      state.preferences = { format: format.value, order: order.value, keep: keep.checked }
+      result = Loom.output(rows, state.preferences)
       const warnings = []
       for (const [prop, key] of [['skipped', 'skipped'], ['before', 'removed'], ['clipped', 'clipped'], ['overlap', 'overlap']]) {
         if (result[prop]) warnings.push(t(key, { n: result[prop] }))

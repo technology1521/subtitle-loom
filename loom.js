@@ -8,6 +8,7 @@
 
   const MAX_CUES = 50000
   const MAX_BYTES = 16 * 1024 * 1024
+  const MAX_PROJECT_BYTES = 128 * 1024 * 1024
   const MAX_TIME = 3599999999 // 999:59:59.999
   const identity = Object.freeze({ rate: 1, shift: 0 })
 
@@ -244,5 +245,80 @@
     return { text: vtt ? text : text.replace(/\n/g, '\r\n'), count: blocks.length, clipped, before, overlap, skipped }
   }
 
-  return { MAX_BYTES, MAX_CUES, identity, readTime, time, decode, parse, clean, fromAnchors, retime, align, output }
+  // A project keeps the original files untouched. Only edited rows need a
+  // second copy of their text. Stable IDs refer to source ranges, not visible
+  // row numbers, which can change when the sheet is sorted or filtered.
+  function saveProject(state, rows, playhead) {
+    const track = file => file.cues.length ? { name: file.name, source: file.source } : null
+    const data = {
+      kind: 'subtitle-loom', version: 1, sample: state.sample,
+      tracks: { a: track(state.a), b: track(state.b) },
+      offset: state.offset, anchors: state.anchors, playhead,
+      edits: rows.filter(row => row.edited).map(({ id, a, b }) => ({ id, a, b })),
+      preferences: state.preferences
+    }
+    const text = JSON.stringify(data) + '\n'
+    if (new TextEncoder().encode(text).length > MAX_PROJECT_BYTES) throw new SubtitleError('projectSize')
+    return text
+  }
+
+  function prepare(state) {
+    const corrected = retime(state.b.cues, state.map, state.offset)
+    return { state, corrected, rows: align(state.a.cues, corrected) }
+  }
+
+  // Finish parsing, matching and attaching edits before the caller changes
+  // the workspace. Refuse to guess when an edit no longer has a matching row.
+  function loadProject(text) {
+    const check = valid => { if (!valid) throw new SubtitleError('projectInvalid') }
+    function record(value, keys) {
+      check(value && typeof value === 'object' && !Array.isArray(value))
+      check(Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key)))
+    }
+    function track(value) {
+      if (value === null) return { name: '', cues: [], source: '' }
+      record(value, ['name', 'source'])
+      check(typeof value.name === 'string' && value.name.length > 0 && value.name.length <= 1024)
+      check(typeof value.source === 'string' && value.source.length <= MAX_BYTES)
+      return { name: value.name, source: value.source, cues: parse(value.source) }
+    }
+    check(typeof text === 'string')
+    if (text.length > MAX_PROJECT_BYTES) throw new SubtitleError('projectSize')
+    let data
+    try { data = JSON.parse(text.replace(/^\ufeff/, '')) }
+    catch { throw new SubtitleError('projectInvalid') }
+    check(data?.kind === 'subtitle-loom')
+    if (data.version !== 1) throw new SubtitleError('projectVersion')
+    record(data, ['kind', 'version', 'sample', 'tracks', 'offset', 'anchors', 'playhead', 'edits', 'preferences'])
+    const { sample, tracks, offset, anchors, playhead, edits, preferences } = data
+    record(tracks, ['a', 'b'])
+    record(preferences, ['format', 'order', 'keep'])
+    check(['srt', 'vtt'].includes(preferences.format) && ['ab', 'ba'].includes(preferences.order)
+      && typeof preferences.keep === 'boolean')
+    check(typeof sample === 'boolean' && (tracks.a || tracks.b))
+    check(Number.isInteger(offset) && Math.abs(offset) <= MAX_TIME && (tracks.b || offset === 0))
+    check(Number.isSafeInteger(playhead) && playhead >= 0)
+    check(Array.isArray(edits) && edits.length <= MAX_CUES * 2)
+    const a = track(tracks.a), b = track(tracks.b)
+    let map = identity
+    if (anchors !== null) {
+      check(Array.isArray(anchors) && anchors.length === 4 && a.cues.length >= 2 && b.cues.length >= 2)
+      map = fromAnchors(anchors.slice(0, 2), anchors.slice(2))
+    }
+    const prepared = prepare({ a, b, sample, map, offset, anchors, preferences })
+    const byId = new Map(prepared.rows.map(row => [row.id, row]))
+    for (const edit of edits) {
+      record(edit, ['id', 'a', 'b'])
+      const row = byId.get(edit.id)
+      check(row && !row.edited && typeof edit.a === 'string' && typeof edit.b === 'string')
+      check((edit.a || edit.b) && clean(edit.a) === edit.a && clean(edit.b) === edit.b)
+      Object.assign(row, { a: edit.a, b: edit.b, edited: true })
+    }
+    return { ...prepared, playhead }
+  }
+
+  return {
+    MAX_BYTES, MAX_CUES, MAX_PROJECT_BYTES, identity, readTime, time, decode, parse, clean,
+    fromAnchors, retime, align, output, prepare, saveProject, loadProject
+  }
 })

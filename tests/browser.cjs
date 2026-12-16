@@ -21,9 +21,9 @@ async function smoke() {
     const $ = selector => page.locator(selector)
     const click = selector => $(selector).click()
     const count = async (selector, expected) => assert.equal(await $(selector).innerText(), String(expected))
-    async function download(filename) {
+    async function download(filename, trigger = '#accept') {
       const ready = page.waitForEvent('download')
-      await click('#accept')
+      await click(trigger)
       const result = await ready
       assert.equal(result.suggestedFilename(), filename)
       return readFile(await result.path(), 'utf8')
@@ -60,6 +60,38 @@ async function smoke() {
     assert.equal(loom.parse(vtt).length, 14)
     assert.match(vtt, /Foghorn\n\[ship horn\]/)
 
+    const saved = await download('last-ferry.en.loom.json', '#saveProject')
+    assert.match(await $('#notice').innerText(), /before sharing/)
+    await page.reload()
+    await count('#numReview', 5)
+    async function openProject(text) {
+      const chooser = page.waitForEvent('filechooser')
+      await click('#openProject')
+      await (await chooser).setFiles({
+        name: 'work.loom.json', mimeType: 'application/json', buffer: Buffer.from(text)
+      })
+    }
+    await openProject(saved)
+    await page.waitForFunction(() => document.querySelector('#numReview').innerText === '1')
+    assert.equal(await $('#row4 .b').innerText(), 'Foghorn')
+    assert.equal(await $('#rate').innerText(), '98.04%')
+    await click('#export')
+    assert.equal(await $('#format').inputValue(), 'vtt')
+    assert.equal(await $('#order').inputValue(), 'ba')
+    assert.equal(await $('#keep').isChecked(), false)
+    assert.equal(await download('last-ferry.en.bilingual.vtt'), vtt)
+
+    const invalid = JSON.parse(saved)
+    invalid.edits[0].id = 'missing-row'
+    await openProject(JSON.stringify(invalid))
+    await page.waitForFunction(() => document.querySelector('#notice').textContent.includes('unchanged'))
+    assert.equal(await $('dialog[open]').count(), 0)
+    assert.equal(await download('last-ferry.en.loom.json', '#saveProject'), saved)
+    await openProject(saved)
+    await $('#accept').waitFor()
+    await click('#close')
+    assert.equal(await $('#row4 .b').innerText(), 'Foghorn')
+
     await click('#new')
     await click('#accept')
     await count('#numAll', 0)
@@ -86,6 +118,15 @@ async function smoke() {
     const srt = await download('test.bilingual.srt')
     assert.equal(srt, '1\r\n00:00:01,000 --> 00:00:04,000\r\nHello!\r\nBonjour!\r\n')
 
+    const project = await download('test.loom.json', '#saveProject')
+    await page.reload()
+    await openProject(project)
+    await page.waitForFunction(() => document.querySelector('#offset').value === '-2000')
+    assert.equal(await $('#nameA').innerText(), 'test.srt')
+    assert.equal(await $('#nameB').innerText(), 'test.vtt')
+    await click('#export')
+    assert.equal(await download('test.bilingual.srt'), srt)
+
     for (const locale of ['en', 'zh-CN']) {
       if (locale === 'zh-CN') await click('#lang')
       assert.equal(await $('html').getAttribute('lang'), locale)
@@ -96,7 +137,7 @@ async function smoke() {
       }
     }
     assert.deepEqual(failures, [])
-    console.log('Offline editor passed sync, review, edits, playback, files, two languages and both downloads.')
+    console.log('Offline editor passed sync, review, playback, local project restore, invalid file recovery, both languages and identical exports.')
   } finally {
     await browser.close()
   }

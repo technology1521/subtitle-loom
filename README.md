@@ -27,6 +27,14 @@
 
 Press **Space** to play or pause when focus is on the page. Use **← / →** for adjacent cues, or to move one second when the timeline has focus. **Esc** closes an expanded preview or dialog.
 
+## Save a project and resume later
+
+Choose **Save project** to download a `.loom.json` file. It keeps the original subtitle text and file names, both sync anchors, the B offset, individual edits, the playhead and your export settings. You can reopen it without the subtitle files.
+
+Choose **Open project**, select that file, then confirm replacement if you have work open. A malformed file or unsupported version leaves the current project intact. Reopen your local video separately. You can use **Export** at any time to make a playable SRT or VTT.
+
+**Check before sharing.** The project contains both original subtitle texts and your edits in plain text, including lines excluded from your export. It contains no video. Changes stay in this tab until you explicitly save a fresh copy. The editor does not autosave.
+
 ## How matching works
 
 A is the timing reference. Applying two-point sync calculates a linear map from the two original B starts to the corresponding A starts. This replaces the previous offset. You can then add a small offset in milliseconds.
@@ -41,7 +49,7 @@ The engine sweeps the two timelines and considers intervals that overlap by at l
 ## Files, privacy and limits
 
 - The editor runs from local files. It uses no remote fonts, trackers or external services. Local video is used only for preview. It is never encoded into the download.
-- **Export before closing or refreshing.** Work lives in this tab. Search and filters affect the view. Export uses the whole sheet and the selected unpaired-line option.
+- **Save project before closing or refreshing** if you want to continue editing. The project file limit is 128 MiB. Search and filters affect the view. Export uses the whole sheet and the selected unpaired-line option.
 - Input accepts ordinary SRT and WebVTT in UTF-8 or BOM-marked UTF-16. Output is UTF-8 plain text. Formatting, speaker tags, cue identifiers, styling and positioning are discarded. Use a recent desktop browser for local files.
 - Matching uses timestamps only. Check ambiguous overlaps and edits between different cuts. The tool neither transcribes nor translates. During overlaps the later cue takes preview priority. The export reports overlaps, trims negative starts to zero, and skips cues ending at or before zero.
 - Each input is limited to 16 MiB and 50,000 cues. Highly overlapping tracks stop after 300,000 intersecting pairs. Split unusually dense inputs into shorter sections.
@@ -56,4 +64,4 @@ Run engine tests with Node.js 20 or newer.
 node --test tests/loom.test.cjs
 ```
 
-For the optional offline browser check, make Playwright and its Chromium browser available to Node, then run `node tests/browser.cjs`. Set `LOOM_BROWSER=chrome` to use an installed Chrome instead. The test imports files, edits a missing translation, plays the sample, checks both language layouts and reads the downloaded SRT and VTT files.
+For the optional offline browser check, make Playwright and Chromium available to Node, then run `node tests/browser.cjs`. Set `LOOM_BROWSER=chrome` to use an installed Chrome. The test downloads and reopens projects, checks that invalid files leave edits intact and compares SRT and VTT downloads before and after restoring.

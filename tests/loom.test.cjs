@@ -177,3 +177,65 @@ test('aligns a feature-length timeline without requiring a quadratic matrix', ()
   assert.equal(rows.length, a.length)
   assert.ok(rows.every(r => r.a === r.b))
 })
+
+function ferryProject() {
+  const track = key => ({ name: LoomSample[key].name, source: LoomSample[key].body, cues: sample(key) })
+  const anchors = [972, 600, 49932, 48600]
+  const state = {
+    a: track('a'), b: track('b'), sample: true, anchors, offset: 40,
+    map: loom.fromAnchors(anchors.slice(0, 2), anchors.slice(2)),
+    preferences: { format: 'vtt', order: 'ba', keep: false }
+  }
+  const { rows } = loom.prepare(state)
+  Object.assign(rows[1], { a: 'The rain stopped.', b: '雨停了。', edited: true })
+  Object.assign(rows[4], { b: '（汽笛）', edited: true })
+  return { state, rows, playhead: 14300 }
+}
+
+test('reopening a project preserves the two source files, sync, edits and exact export', () => {
+  const { state, rows, playhead } = ferryProject()
+  const saved = loom.saveProject(state, rows, playhead)
+  const restored = loom.loadProject(saved)
+  assert.equal(restored.playhead, playhead)
+  assert.deepEqual(restored.state, state)
+  assert.deepEqual(restored.rows, rows)
+  assert.equal(loom.output(restored.rows, restored.state.preferences).text, loom.output(rows, state.preferences).text)
+  assert.equal(loom.saveProject(restored.state, restored.rows, restored.playhead), saved)
+  assert.match(restored.state.a.source, /The rain had finally stopped/)
+})
+
+test('a project may cover one track and a hand-written second language', () => {
+  const { state } = ferryProject()
+  Object.assign(state, { sample: false, map: loom.identity, offset: 0, anchors: null, b: { name: '', source: '', cues: [] } })
+  const { rows } = loom.prepare(state)
+  Object.assign(rows[0], { b: '我们乘上了最后一班渡轮。', edited: true })
+  const restored = loom.loadProject(loom.saveProject(state, rows, 0))
+  assert.deepEqual(restored.state.b.cues, [])
+  assert.equal(restored.rows[0].b, rows[0].b)
+})
+
+test('project validation rejects incompatible versions, broken sources, timing and stale edits', () => {
+  const { state, rows, playhead } = ferryProject()
+  const saved = loom.saveProject(state, rows, playhead)
+  assert.throws(() => loom.loadProject(saved.slice(0, -5)), error('projectInvalid'))
+  assert.throws(() => loom.loadProject('null'), error('projectInvalid'))
+  assert.throws(() => loom.loadProject('{"kind":"subtitle-loom","version":20}'), error('projectVersion'))
+  for (const mutate of [
+    x => { x.tracks.a.source = '00:01.000 --> 00:00.100\nA' },
+    x => { x.tracks.b = null },
+    x => { x.anchors[2] = x.anchors[0] },
+    x => { x.anchors[1] = 'invalid' },
+    x => { x.offset = -1.5 },
+    x => { x.edits[1].id = 'missing' },
+    x => { x.edits[0].b = 2 },
+    x => { x.edits.push(x.edits[0]) },
+    x => { x.edits[0].a = x.edits[0].b = '' },
+    x => { x.preferences.format = 'other' },
+    x => { x.preferences.keep = 'false' },
+    x => { x.preferences.order = 'aa' }
+  ]) {
+    const invalid = JSON.parse(saved)
+    mutate(invalid)
+    assert.throws(() => loom.loadProject(JSON.stringify(invalid)))
+  }
+})

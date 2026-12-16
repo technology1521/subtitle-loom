@@ -62,8 +62,9 @@ h2 { font: 600 29px/1.2 var(--face); letter-spacing: -.8px; overflow: hidden; te
 }
 .space { flex: 1; }
 .project button { padding: 0 9px; }
-.project button:last-child { padding: 0 13px; background: var(--layer); border-color: var(--line); color: var(--text); }
-.project button:last-child:hover { border-color: #6a747e; background: #333a41; }
+.project-files { display: flex; align-items: center; gap: 8px; border-left: 1px solid var(--line); padding-left: 10px; }
+#saveProject { padding: 0 13px; background: var(--layer); border-color: #40484e; color: var(--text); }
+#saveProject:hover:enabled { border-color: #6a747e; background: #333a41; }
 .panel { border-radius: 15px; border: 1px solid var(--border); background: var(--panel); min-width: 0; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1.63fr) minmax(0, 1fr); gap: 18px; }
 .desk { display: flex; flex-direction: column; }
@@ -245,6 +246,8 @@ dialog::backdrop { background: #040709ac; backdrop-filter: blur(3px); }
   #clock { font-size: 14px; gap: 10px; margin: 0 14px; }
   #rate { display: inline; }
   .project { margin-block: 16px; }
+  #new span, #sample span { display: none; }
+  #new, #sample { width: 35px; padding: 0; }
   .privacy { display: none; }
   h1 { margin-right: auto; }
   .toolbar { flex-wrap: wrap; }
@@ -262,9 +265,13 @@ dialog::backdrop { background: #040709ac; backdrop-filter: blur(3px); }
   h2 { font-size: 23px; }
   #help, #lang, #export { gap: 4px; padding: 0 8px; font-size: 13px; }
   #export { margin-left: 3px; }
-  #help span, #lang i, #export i, #sample span, #new span { display: none; }
-  #new, #sample { width: 35px; padding: 0; }
-  .project { gap: 6px; margin: 12px 0; }
+  #help span, #lang i, #export i { display: none; }
+  .project { display: grid; grid-template-columns: minmax(0, max-content) auto 1fr 35px 35px; gap: 6px; margin: 10px 0 12px; }
+  .project h2 { min-width: 0; }
+  .project .space { grid-column: 3; }
+  .project-files { grid-column: 1/-1; padding: 0; border: 0; display: grid; grid-template-columns: 1fr 1fr; }
+  #saveProject, #openProject { min-height: 35px; font-size: 13px; padding: 0 6px; }
+  #openProject { border-color: var(--line); }
   #sampleBadge { font-size: 11px; padding: 2px 5px; }
   .panel { border-radius: 11px; }
   #inputs { padding: 10px; gap: 1px; }
@@ -331,6 +338,11 @@ dialog::backdrop { background: #040709ac; backdrop-filter: blur(3px); }
   .transport .icon { width: 29px; }
   .status i { display: none; }
   .grid input { font-size: 12px; }
+  .sync { padding: 8px 6px; gap: 3px; }
+  .sync .icon { width: 24px; }
+  #offset { width: 43px; }
+  #anchors { padding-inline: 4px; }
+  .project h2 { font-size: 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
