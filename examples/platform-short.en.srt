@@ -1,0 +1,23 @@
+1
+00:00:01,000 --> 00:00:02,500
+The station clock stopped.
+
+2
+00:00:04,000 --> 00:00:05,500
+Right at midnight.
+
+3
+00:00:07,000 --> 00:00:08,500
+Then I heard the whistle.
+
+4
+00:00:10,000 --> 00:00:11,500
+The train was empty.
+
+5
+00:00:17,000 --> 00:00:18,500
+A light came on upstairs.
+
+6
+00:00:20,000 --> 00:00:21,500
+Someone was still here.

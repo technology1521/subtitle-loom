@@ -6,3 +6,5 @@ output/
 *.vtt
 *.webm
 *.mp4
+!/examples/platform-short.en.srt
+!/examples/platform-long.zh.vtt

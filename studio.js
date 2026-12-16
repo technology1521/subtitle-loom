@@ -29,6 +29,7 @@
     swap: 'M3 8h17l-4-4M21 16H4l4 4',
     minus: 'M5 12h14',
     sync: 'M7 4v4m0 5v7m10-16v7m0 5v4M3 8h8v5H3zM13 11h8v5h-8z',
+    sections: 'M12 3v18M8 7H3v10h5M16 7h5v10h-5',
     undo: 'M3 11a9 9 0 1 1 1 6M3 5v6h6',
     video: 'M4 5h10q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM16 10l6-4v12l-6-4',
     play: 'M7 4l12 8-12 8Z',
@@ -72,7 +73,7 @@
   const backdrop = document.createElement('canvas')
   const emptyTrack = () => ({ name: '', cues: [], source: '' })
   const defaultPreferences = () => ({ format: 'srt', order: 'ab', keep: true })
-  const original = () => ({ map: Loom.identity, offset: 0, anchors: null })
+  const original = () => ({ map: Loom.identity, offset: 0, anchors: null, sections: [] })
   let state = {}
   let filter = 'all', page = 0, filtered = [], corrected = [], rows = []
   let start = 0, duration = 0, position = 0, selected = -1, edits = false
@@ -139,7 +140,7 @@
   $('lang').onclick = () => { lang = 1 - lang; translate() }
   $('help').onclick = () => {
     dialog('help')
-    for (const [heading, body] of [['basics', 'basicsBody'], ['timingHelp', 'timingBody'], ['reviewHelp', 'reviewBody'], ['projectHelp', 'projectBody']]) {
+    for (const [heading, body] of [['basics', 'basicsBody'], ['timingHelp', 'timingBody'], ['sections', 'sectionHelp'], ['reviewHelp', 'reviewBody'], ['projectHelp', 'projectBody']]) {
       content.append(node('strong', '', t(heading)), node('p', '', t(body)))
     }
   }
@@ -193,7 +194,11 @@
     $('anchors').disabled = state.a.cues.length < 2 || state.b.cues.length < 2
     $('anchors').classList.toggle('active', !!state.anchors)
     show('rate', state.anchors ? (state.map.rate * 100).toFixed(2) + '%' : '')
-    $('reset').disabled = !state.offset && !state.anchors
+    const cuts = state.sections?.length || 0
+    $('sections').disabled = !state.b.cues.length
+    $('sections').classList.toggle('active', !!cuts)
+    show('sectionCount', cuts || '')
+    $('reset').disabled = !state.offset && !state.anchors && !cuts
     $('swap').disabled = $('export').disabled = $('saveProject').disabled = !rows.length
     $('screen').classList.toggle('sample', state.sample && !movie)
     $('movie').replaceChildren(icon(movie ? 'x' : 'video'), node('span', '', t(movie ? 'removeVideo' : 'video')))
@@ -293,6 +298,7 @@
         item.append(node('small', '', '#' + (i + 1) + ' · ' + Loom.time(cue.start)), node('span', '', cue.text))
         item.onclick = () => {
           field.value = Loom.time(cue.start)
+          field.dispatchEvent(new Event('input'))
           close()
         }
         fragment.append(item)
@@ -343,6 +349,127 @@
       }
     })
     form.append(submit.parentNode)
+  }
+
+  $('sections').onclick = () => confirmChange(openSections)
+  function openSections() {
+    const draft = (state.sections || []).map(({ b, a, omit }) => ({
+      b: Loom.time(b), a: Loom.time(a), omit: omit === null ? '' : Loom.time(omit)
+    }))
+    const form = node('div', 'sync-form')
+    dialog('sections').append(form)
+    const controls = node('div', 'section-nav')
+    const active = node('select')
+    active.id = 'cutIndex'
+    label(active, 'sectionChoose')
+    const add = node('button', '', t('sectionAdd'))
+    add.id = 'addCut'
+    add.prepend(icon('plus'))
+    const remove = node('button', 'quiet', t('sectionRemove'))
+    remove.id = 'removeCut'
+    controls.append(active, add, remove)
+    const edit = node('div', 'sync-form')
+    const grid = node('div', 'grid')
+    const fields = {}
+    let index = 0, prepared = null
+    function invalidate() {
+      prepared = null
+      info.textContent = ''
+      info.className = ''
+      info.hidden = true
+    }
+    function entry(key, title, side) {
+      const group = node('div', 'anchor-entry')
+      const field = node('input')
+      field.spellcheck = false
+      field.id = 'cut-' + key
+      field.placeholder = '00:00.000'
+      field.autocomplete = 'off'
+      field.oninput = () => { draft[index][key] = field.value; invalidate() }
+      fields[key] = field
+      const choose = node('button', 'choose', t('choose'))
+      choose.prepend(icon('search'))
+      choose.onclick = () => chooseAnchor(side, field, form)
+      choose.setAttribute('aria-label', t('choose') + ' · ' + t(title))
+      choose.id = 'find-' + key
+      group.append(inputLabel(t(title), field), choose)
+      return group
+    }
+    grid.append(entry('b', 'sectionBefore', 'b'), entry('a', 'sectionAfter', 'a'))
+    const optional = entry('omit', 'sectionOmitFrom', 'b')
+    optional.classList.add('optional')
+    edit.append(grid, optional, node('p', '', t('sectionRule')))
+    const none = node('p', '', t('sectionEmpty'))
+    const info = node('p')
+    info.id = 'cutSummary'
+    info.setAttribute('role', 'status')
+    const preview = node('button', '', t('sectionCheck'))
+    preview.id = 'previewCuts'
+    form.append(node('p', '', t('sectionHelp')), controls, edit, none)
+    if (state.offset) form.append(node('p', 'warn', t('sectionShift', { n: state.offset })))
+    form.append(preview, info)
+
+    function display() {
+      active.hidden = edit.hidden = remove.hidden = !draft.length
+      none.hidden = !!draft.length
+      add.disabled = draft.length >= state.b.cues.length
+      active.replaceChildren(...draft.map((_, i) => new Option(t('sectionCurrent', { i: i + 1, n: draft.length }), i)))
+      if (draft.length) {
+        active.value = index
+        for (const key of Object.keys(fields)) fields[key].value = draft[index][key]
+      }
+      invalidate()
+    }
+    function addCut() {
+      index = draft.length
+      draft.push({ b: '', a: '', omit: '' })
+      display()
+      fields.b.focus()
+    }
+    active.onchange = () => {
+      index = Number(active.value)
+      for (const key of Object.keys(fields)) fields[key].value = draft[index][key]
+    }
+    remove.onclick = () => {
+      draft.splice(index, 1)
+      index = Math.max(0, Math.min(index, draft.length - 1))
+      display()
+      if (!draft.length) add.focus()
+    }
+    add.onclick = addCut
+
+    function calculate() {
+      if (prepared) return prepared
+      info.hidden = false
+      try {
+        const sections = draft.map(item => ({
+          b: Loom.readTime(item.b), a: Loom.readTime(item.a),
+          omit: item.omit.trim() ? Loom.readTime(item.omit) : null
+        }))
+        prepared = Loom.prepare({ ...state, sections })
+        info.className = 'result'
+        info.textContent = t('sectionResult', {
+          n: prepared.rows.length, missing: prepared.rows.filter(unpaired).length,
+          omit: state.b.cues.length - prepared.corrected.length
+        })
+        return prepared
+      } catch (error) {
+        info.className = 'warn'
+        info.textContent = t(error.code || 'sectionInvalid')
+        return null
+      }
+    }
+    preview.onclick = calculate
+    const submit = actions(t('apply'), () => {
+      const result = calculate()
+      if (!result) return
+      const point = result.state.sections[index]
+      install(result, point ? point.a + state.offset : position, false)
+      modal.close()
+    })
+    form.append(submit.parentNode)
+    if (draft.length) display()
+    else addCut()
   }
 
   function filterRows() {
@@ -512,6 +639,20 @@
         }
       }
     }
+    // A dashed splice marker shows the corrected start of every section.
+    ctx.save()
+    ctx.strokeStyle = '#ffd380'
+    ctx.fillStyle = '#ffd380'
+    ctx.setLineDash([3, 3])
+    for (const section of state.sections || []) {
+      const px = Math.round(x(section.a + state.offset))
+      ctx.fillRect(px - 3, top - 7, 6, 4)
+      ctx.beginPath()
+      ctx.moveTo(px + .5, top - 3)
+      ctx.lineTo(px + .5, h - 2)
+      ctx.stroke()
+    }
+    ctx.restore()
     if (start < 0) {
       ctx.fillStyle = '#32262fc4'
       ctx.fillRect(left, top, x(0) - left, h - top)
@@ -752,6 +893,8 @@
       state.preferences = { format: format.value, order: order.value, keep: keep.checked }
       result = Loom.output(rows, state.preferences)
       const warnings = []
+      const omitted = state.b.cues.length - corrected.length
+      if (omitted) warnings.push(t('omitted', { n: omitted }))
       for (const [prop, key] of [['skipped', 'skipped'], ['before', 'removed'], ['clipped', 'clipped'], ['overlap', 'overlap']]) {
         if (result[prop]) warnings.push(t(key, { n: result[prop] }))
       }

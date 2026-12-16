@@ -117,16 +117,54 @@
     return { rate, shift: a1 - b1 * rate }
   }
 
-  function retime(cues, map = identity, offset = 0) {
-    const transform = ms => Math.round(ms * map.rate + map.shift + offset)
-    return cues.map(cue => {
+  // A section starts on an original B cue. It pins that start to A, then
+  // retains the global playback rate until the next section. An optional
+  // omission is a half-open range of original B starts, [omit, b).
+  function validateSections(cues, sections) {
+    if (!Array.isArray(sections) || sections.length > cues.length) throw new SubtitleError('sectionInvalid')
+    if (!sections.length) return
+    const starts = new Set(cues.map(cue => cue.start))
+    const validTime = value => Number.isInteger(value) && value >= 0 && value <= MAX_TIME
+    let lastB = -1, lastA = -1
+    for (const section of sections) {
+      if (!section || typeof section !== 'object' || Array.isArray(section) || Object.keys(section).length !== 3) {
+        throw new SubtitleError('sectionInvalid')
+      }
+      const { b, a, omit } = section
+      if (!validTime(b) || !validTime(a) || !starts.has(b) || b <= lastB || a <= lastA) {
+        throw new SubtitleError('sectionInvalid')
+      }
+      if (omit !== null && (!validTime(omit) || !starts.has(omit) || omit <= lastB || omit >= b)) {
+        throw new SubtitleError('sectionOmit')
+      }
+      lastB = b
+      lastA = a
+    }
+  }
+
+  function retime(cues, map = identity, offset = 0, sections = []) {
+    validateSections(cues, sections)
+    const result = []
+    let index = 0, next = sections[0], origin = 0, target = map.shift
+    const transform = ms => Math.round((ms - origin) * map.rate + target + offset)
+    for (const [sourceIndex, cue] of cues.entries()) {
+      if (next && cue.start >= next.b) {
+        origin = next.b
+        target = next.a
+        next = sections[++index]
+      }
+      if (next && next.omit !== null && cue.start >= next.omit) continue
       const start = transform(cue.start)
       const end = transform(cue.end)
       if (end <= start || !Number.isSafeInteger(end) || Math.max(Math.abs(start), Math.abs(end)) > MAX_TIME) {
         throw new SubtitleError('range')
       }
-      return { ...cue, start, end }
-    })
+      if (sections.length && start < result.at(-1)?.start) throw new SubtitleError('sectionOrder')
+      const updated = { ...cue, start, end }
+      if (sections.length) updated.sourceIndex = sourceIndex
+      result.push(updated)
+    }
+    return result
   }
 
   // Sweep both timelines. Index only substantial intersections, without building
@@ -204,7 +242,10 @@
       const left = a.slice(i, i + countA)
       const right = b.slice(j, j + countB)
       const timing = countA ? left : right
-      const id = (countA ? 'a' + i + '.' + countA : '') + (countB ? 'b' + j + '.' + countB : '')
+      // With omissions, consecutive displayed B cues can span gaps in the
+      // source. Use their actual indices so saved edits cannot jump the cut.
+      const bKey = right[0]?.sourceIndex === undefined ? j : right.map(cue => cue.sourceIndex).join('_')
+      const id = (countA ? 'a' + i + '.' + countA : '') + (countB ? 'b' + bKey + '.' + countB : '')
       rows.push({
         id, countA, countB, start: timing[0].start,
         end: timing.reduce((max, cue) => Math.max(max, cue.end), -Infinity),
@@ -257,13 +298,17 @@
       edits: rows.filter(row => row.edited).map(({ id, a, b }) => ({ id, a, b })),
       preferences: state.preferences
     }
+    if (state.sections?.length) {
+      data.version = 2
+      data.sections = state.sections
+    }
     const text = JSON.stringify(data) + '\n'
     if (new TextEncoder().encode(text).length > MAX_PROJECT_BYTES) throw new SubtitleError('projectSize')
     return text
   }
 
   function prepare(state) {
-    const corrected = retime(state.b.cues, state.map, state.offset)
+    const corrected = retime(state.b.cues, state.map, state.offset, state.sections)
     return { state, corrected, rows: align(state.a.cues, corrected) }
   }
 
@@ -288,8 +333,10 @@
     try { data = JSON.parse(text.replace(/^\ufeff/, '')) }
     catch { throw new SubtitleError('projectInvalid') }
     check(data?.kind === 'subtitle-loom')
-    if (data.version !== 1) throw new SubtitleError('projectVersion')
-    record(data, ['kind', 'version', 'sample', 'tracks', 'offset', 'anchors', 'playhead', 'edits', 'preferences'])
+    if (data.version !== 1 && data.version !== 2) throw new SubtitleError('projectVersion')
+    const keys = ['kind', 'version', 'sample', 'tracks', 'offset', 'anchors', 'playhead', 'edits', 'preferences']
+    if (data.version === 2) keys.push('sections')
+    record(data, keys)
     const { sample, tracks, offset, anchors, playhead, edits, preferences } = data
     record(tracks, ['a', 'b'])
     record(preferences, ['format', 'order', 'keep'])
@@ -305,7 +352,12 @@
       check(Array.isArray(anchors) && anchors.length === 4 && a.cues.length >= 2 && b.cues.length >= 2)
       map = fromAnchors(anchors.slice(0, 2), anchors.slice(2))
     }
-    const prepared = prepare({ a, b, sample, map, offset, anchors, preferences })
+    const state = { a, b, sample, map, offset, anchors, preferences }
+    if (data.version === 2) {
+      check(Array.isArray(data.sections) && data.sections.length > 0)
+      state.sections = data.sections
+    }
+    const prepared = prepare(state)
     const byId = new Map(prepared.rows.map(row => [row.id, row]))
     for (const edit of edits) {
       record(edit, ['id', 'a', 'b'])

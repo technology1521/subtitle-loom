@@ -66,6 +66,7 @@
             <button id="more" class="icon" data-label="more"><i data-i="plus"></i></button>
           </div>
           <button id="anchors"><i data-i="sync"></i><span data-key="two"></span><span id="rate"></span></button>
+          <button id="sections"><i data-i="sections"></i><span data-key="sections"></span><span id="sectionCount"></span></button>
           <button id="reset" class="icon quiet" data-label="reset"><i data-i="undo"></i></button>
         </div>
       </section>
@@ -115,7 +116,7 @@
     <p id="notice" role="status" hidden></p>
   </main>
 
-  <dialog id="modal">
+  <dialog id="modal" aria-labelledby="dialogTitle">
     <div class="modal-top"><h3 id="dialogTitle"></h3><button class="icon quiet" id="close" data-label="close"><i data-i="x"></i></button></div>
     <div id="content"></div>
   </dialog>

@@ -239,3 +239,81 @@ test('project validation rejects incompatible versions, broken sources, timing a
     assert.throws(() => loom.loadProject(JSON.stringify(invalid)))
   }
 })
+
+function platformProject() {
+  const { readFileSync } = require('node:fs')
+  const { join } = require('node:path')
+  function track(name) {
+    const source = readFileSync(join(__dirname, '../examples', name), 'utf8')
+    return { name, source, cues: loom.parse(source) }
+  }
+  return {
+    a: track('platform-short.en.srt'), b: track('platform-long.zh.vtt'),
+    sample: false, map: loom.identity, offset: 0, anchors: null,
+    sections: [{ b: 13000, a: 7000, omit: 7000 }, { b: 19000, a: 17000, omit: null }],
+    preferences: { format: 'srt', order: 'ab', keep: true }
+  }
+}
+
+test('a six-second cut and four-second pause use independent offsets and skip only the marked B starts', () => {
+  const state = platformProject()
+  const original = JSON.stringify(state)
+  const { corrected, rows } = loom.prepare(state)
+  assert.equal(JSON.stringify(state), original)
+  assert.deepEqual(corrected.map(cue => cue.start), [1000, 4000, 7000, 10000, 17000, 20000])
+  assert.deepEqual(corrected.map(cue => cue.sourceIndex), [0, 1, 4, 5, 6, 7])
+  assert.ok(rows.every(row => row.countA === 1 && row.countB === 1))
+  assert.equal(rows[2].b, '接着，我听见了汽笛声。')
+  assert.equal(rows[4].b, '楼上亮起了一盏灯。')
+  for (const format of ['srt', 'vtt']) {
+    const out = loom.output(rows, { format, keep: true })
+    assert.equal(out.count, 6)
+    assert.doesNotMatch(out.text, /表盘|指针/)
+    assert.equal(loom.parse(out.text)[5].text, 'Someone was still here.\n还有人留在这里。')
+  }
+})
+
+test('section pins keep drift correction and the global fine adjustment, including a crossing cue', () => {
+  const cues = [cue(0, 1500), cue(1000, 1800), cue(2000, 2400), cue(3000, 4500)]
+  const map = loom.fromAnchors([0, 40], [1000, 1140])
+  const result = loom.retime(cues, map, 10, [{ b: 2000, a: 1800, omit: 1000 }])
+  assert.deepEqual(result.map(({ start, end }) => [start, end]), [[50, 1700], [1810, 2250], [2910, 4560]])
+  assert.equal(loom.retime(cues, map, 10).length, 4)
+})
+
+test('section projects preserve original tracks, omitted text, edits and both output formats', () => {
+  const state = platformProject()
+  const { rows } = loom.prepare(state)
+  Object.assign(rows[4], { edited: true, b: '楼上有灯亮了。' })
+  const saved = loom.saveProject(state, rows, 17000)
+  assert.equal(JSON.parse(saved).version, 2)
+  const restored = loom.loadProject(saved)
+  assert.equal(restored.playhead, 17000)
+  assert.deepEqual(restored.state, state)
+  assert.equal(restored.rows[4].b, '楼上有灯亮了。')
+  assert.match(restored.state.b.source, /我敲了敲表盘/)
+  for (const format of ['srt', 'vtt']) {
+    assert.deepEqual(loom.output(restored.rows, { format }), loom.output(rows, { format }))
+  }
+  const original = loom.prepare({ ...state, sections: [] })
+  assert.equal(original.corrected.length, 8)
+  assert.equal(JSON.parse(loom.saveProject(original.state, original.rows, 0)).version, 1)
+})
+
+test('invalid section boundaries, skipped sections and reversed cue order are rejected', () => {
+  const state = platformProject()
+  const saved = loom.saveProject(state, loom.prepare(state).rows, 0)
+  for (const change of [
+    x => { x.sections = [] }, x => { x.sections = null }, x => { x.sections[0] = null },
+    x => { x.sections[1].b = 13000 }, x => { x.sections[1].a = 7000 },
+    x => { x.sections[1].omit = 13000 }, x => { x.sections[0].omit = 13000 },
+    x => { x.sections[0].b = 13001 }, x => { x.sections[0].a = -10 },
+    x => { x.sections[0].a = '7000' }, x => { x.sections[0].extra = true },
+    x => { x.sections[0].omit = null }, x => { x.sections[1].a = 9000 },
+    x => { x.version = 1 }, x => { delete x.sections }
+  ]) {
+    const invalid = JSON.parse(saved)
+    change(invalid)
+    assert.throws(() => loom.loadProject(JSON.stringify(invalid)))
+  }
+})
