@@ -9,7 +9,8 @@
     if (value !== undefined) el.textContent = value
     return el
   }
-  let lang = /^zh/i.test(navigator.language) ? 1 : 0
+  const requestedLanguage = new URLSearchParams(location.search).get('lang')
+  let lang = ['en','zh'].includes(requestedLanguage) ? Number(requestedLanguage === 'zh') : Number(/^zh/i.test(navigator.language))
   const t = (key, opts = {}) => LoomLabels[key][lang].replace(/\{(\w+)\}/g, (_, name) => opts[name])
   function label(el, key) {
     el.title = t(key)

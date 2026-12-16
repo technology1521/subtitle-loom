@@ -1,6 +1,6 @@
 # Subtitle Loom
 
-**[Try the editor](https://technology1521.github.io/subtitle-loom/)** · [简体中文](README.zh-CN.md) · [Offline HTML](https://github.com/technology1521/subtitle-loom/releases/latest/download/subtitle-loom.html) · [Download ZIP](https://github.com/technology1521/subtitle-loom/archive/refs/heads/main.zip) · [MIT license](LICENSE)
+**[Try the editor](https://technology1521.github.io/subtitle-loom/?lang=en)** · [简体中文](README.zh-CN.md) · [Offline HTML](https://github.com/technology1521/subtitle-loom/releases/latest/download/subtitle-loom.html) · [Download ZIP](https://github.com/technology1521/subtitle-loom/archive/refs/heads/main.zip) · [MIT license](LICENSE)
 
 **Turn two out-of-sync subtitle files into one bilingual SRT or WebVTT.** Match by time, fix drifting dialogue with two anchors, and realign scenes after a cut. Check the result against a local video. Open the editor offline in a browser. No account, upload, or build step.
 

@@ -1,6 +1,6 @@
 # Subtitle Loom 双语字幕校时与合并
 
-**[在线校时](https://technology1521.github.io/subtitle-loom/)** · [English](README.md) · [下载单文件](https://github.com/technology1521/subtitle-loom/releases/latest/download/subtitle-loom.html) · [下载 ZIP](https://github.com/technology1521/subtitle-loom/archive/refs/heads/main.zip) · [MIT 许可证](LICENSE)
+**[在线校时](https://technology1521.github.io/subtitle-loom/?lang=zh)** · [English](README.md) · [下载单文件](https://github.com/technology1521/subtitle-loom/releases/latest/download/subtitle-loom.html) · [下载 ZIP](https://github.com/technology1521/subtitle-loom/archive/refs/heads/main.zip) · [MIT 许可证](LICENSE)
 
 **两份字幕行数不同、片尾越来越不同步？** 用首尾两句校正时间，遇到剪辑删减可分段调整。按两轨实际重叠时长配对后，导出一份双语 SRT 或 WebVTT。解压后双击即可离线使用，字幕和视频都留在本机。
 
