@@ -37,7 +37,8 @@ Each cut sets a new B start time while retaining the global playback rate. The B
 
 | What you see | What to do |
 | --- | --- |
-| Two files with different line counts | Drop the reference on A and the other language on B. Opening your first file clears both sample tracks. |
+| Two files with different line counts | Select the file names on A and B or drop files on them. A sets the timing. The first import clears both sample tracks. |
+| You loaded B first | Set the B offset now or after adding A. Adding A for the first time keeps that offset. Replacing an existing track resets timing. |
 | Every B line appears half a second late | Set **B offset** to `-500` ms. The ± buttons adjust by 100 ms. |
 | The beginning matches but the end drifts | Open **Two-point sync** and use **Choose by dialogue** to search each original file. Pick the same spoken line in both tracks near the beginning, then another near the end. You can also type the start times. |
 | Timing jumps after an edit | Choose **Scene cuts**. For each change, match the first line shared by both versions. Mark extra B dialogue only if you want to omit it. |
@@ -73,6 +74,7 @@ The engine sweeps the two timelines and considers intervals that overlap by at l
 - The editor runs from local files. It uses no remote fonts, trackers or external services. Local video is used only for preview. It is never encoded into the download.
 - **Save project before closing or refreshing** if you want to continue editing. The project file limit is 128 MiB. Search and filters affect the view. Export uses the whole sheet and the selected unpaired-line option.
 - Input accepts ordinary SRT and WebVTT in UTF-8 or BOM-marked UTF-16. Output is UTF-8 plain text. Formatting, speaker tags, cue identifiers, styling and positioning are discarded. Use a recent desktop browser for local files.
+- Numbers like `<3>` stay in the text. Inline timestamps like `<00:01.200>` are removed. SRT writes literal text, so a line showing how to type `<i>` or `&amp;` can change when reopened. If **Export** flags affected cues, select **Switch to WebVTT** to preserve those characters. You can still download the SRT.
 - Matching uses timestamps only. Check ambiguous overlaps and edits between different cuts. The tool neither transcribes nor translates. During overlaps the later cue takes preview priority. The export reports overlaps, trims negative starts to zero, and skips cues ending at or before zero.
 - Each input is limited to 16 MiB and 50,000 cues. Highly overlapping tracks stop after 300,000 intersecting pairs. Split unusually dense inputs into shorter sections.
 

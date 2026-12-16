@@ -68,6 +68,7 @@ h2 { font: 600 29px/1.2 var(--face); letter-spacing: -.8px; overflow: hidden; te
 .panel { border-radius: 15px; border: 1px solid var(--border); background: var(--panel); min-width: 0; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1.63fr) minmax(0, 1fr); gap: 18px; }
 .desk { display: flex; flex-direction: column; }
+#importHint { margin: 12px 14px 0; color: var(--text); font-size: 14px; line-height: 1.45; }
 #inputs { padding: 19px 20px 16px; display: grid; align-items: center; gap: 9px; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
 .drop { text-align: left; justify-content: flex-start; padding: 12px; gap: 11px; min-height: 70px; white-space: normal; }
 .drop>span { display: grid; gap: 2px; flex: 1; min-width: 0; }
@@ -284,6 +285,7 @@ dialog::backdrop { background: #040709ac; backdrop-filter: blur(3px); }
   #openProject { border-color: var(--line); }
   #sampleBadge { font-size: 11px; padding: 2px 5px; }
   .panel { border-radius: 11px; }
+  #importHint { margin: 9px 10px 0; font-size: 13px; }
   #inputs { padding: 10px; gap: 1px; }
   #inputs .icon { width: 27px; }
   .drop { min-height: 56px; padding: 7px; gap: 6px; }

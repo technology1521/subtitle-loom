@@ -30,6 +30,32 @@ test('imports VTT metadata, comments, identifier, settings, voice spans, short t
   assert.deepEqual(loom.parse(vtt), [cue(62500, 63700, 'Fish & chips ♪\nYes.!')])
 })
 
+test('keeps bracketed numbers and removes only complete inline timestamps and formatting', () => {
+  const body = 'Use <3> or <181>.\n<00:01.200><b>Now</b> <01:02:03.004><i>then</i>.'
+  const text = 'Use <3> or <181>.\nNow then.'
+  for (const header of ['1\n', 'WEBVTT\n\n']) {
+    const file = header + '00:00:01.000 --> 01:02:04.000\n'
+    assert.equal(loom.parse(file + body)[0].text, text)
+    const literal = '<3> <1.2> <12:34> <10:60.000> <60:10.000> <10:20.12> <1:02.123>'
+    assert.equal(loom.parse(file + literal)[0].text, literal)
+  }
+})
+
+test('counts only exported SRT cues whose literal tags or entities would change on import', () => {
+  const a = [cue(0, 500, 'Use <3> or <181> & tea &unknown;'), cue(500, 900, 'Type <i> &amp;'),
+    cue(1000, 1500, 'Write &#x41;'), cue(2000, 2500, 'Show <00:02.200>')]
+  const b = [cue(0, 500, '站台 <3>'), cue(500, 900, '输入 &lt;')]
+  const rows = loom.align(a, b)
+  const srt = loom.output(rows)
+  assert.equal(srt.ambiguous, 3)
+  assert.match(srt.text, /Type <i> &amp;\r\n输入 &lt;/)
+  assert.equal(loom.output(rows, { keep: false, order: 'ba' }).ambiguous, 1)
+  assert.equal(loom.output(loom.align([], [cue(-900, -100, '<i>')])).ambiguous, 0)
+  const vtt = loom.output(rows, { format: 'vtt' })
+  assert.equal(vtt.ambiguous, 0)
+  assert.deepEqual(loom.parse(vtt.text).map(c => c.text), rows.map(r => [r.a, r.b].filter(Boolean).join('\n')))
+})
+
 test('handles adjacent SRT cues without blank separators and without final newline', () => {
   const text = '1\n00:00:00,000 --> 00:00:01,000\nLeft\n2\n00:00:01,000 --> 00:00:02,000\nRight'
   assert.deepEqual(loom.parse(text), [cue(0, 1000, 'Left'), cue(1000, 2000, 'Right')])

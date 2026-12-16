@@ -12,6 +12,12 @@ async function smoke() {
   const browser = await chromium.launch({ channel: process.env.LOOM_BROWSER || undefined })
   try {
     const context = await browser.newContext({ locale: 'en-US', offline: true })
+    await context.addInitScript(() => {
+      const blocked = () => { throw Error('Clipboard access is disabled in this test') }
+      Object.defineProperty(navigator, 'clipboard', { value: {
+        read: blocked, write: blocked, readText: blocked, writeText: blocked
+      } })
+    })
     const page = await context.newPage()
     const failures = []
     page.on('pageerror', error => failures.push(error.message))
@@ -197,6 +203,52 @@ async function smoke() {
     const uncropped = JSON.parse(await download('platform-short.en.loom.json', '#saveProject'))
     assert.equal(uncropped.version, 1)
     assert.equal(loom.parse(uncropped.tracks.b.source).length, 8)
+    await click('#sample')
+    await click('#accept')
+    await page.setViewportSize({ width: 320, height: 680 })
+    assert.match(await $('#importHint').innerText(), /导入字幕/)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    async function importByKey(side, name, text, key) {
+      const button = $('#file' + side)
+      assert.match(await button.getAttribute('aria-label'), /字幕|subtitles/i)
+      const picker = page.waitForEvent('filechooser')
+      await button.press(key)
+      await (await picker).setFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) })
+      await page.waitForFunction(([s, n]) => document.getElementById('name' + s).textContent === n, [side, name])
+    }
+    const b = 'WEBVTT\n\n00:03.000 --> 00:04.000\n站台 <3>\n\n00:05.000 --> 00:06.000\n打印'
+    const a = 'WEBVTT\n\n00:01.000 --> 00:02.000\nGate &lt;3&gt;\n\n00:03.000 --> 00:04.000\nType &lt;i&gt; &amp;amp;'
+    await importByKey('B', 'right.vtt', b, 'Space')
+    assert.ok(await $('#importHint').isHidden())
+    await $('#offset').fill('-2000')
+    await $('#offset').press('Enter')
+    await importByKey('A', 'left.vtt', a, 'Enter')
+    assert.equal(await $('#offset').inputValue(), '-2000')
+    await count('#numReview', 0)
+    await click('#export')
+    assert.match(await $('#content .warn').innerText(), /1 条.*WebVTT/)
+    assert.ok(await $('#modal').evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+    await $('#useVtt').press('Enter')
+    assert.equal(await $('#format').inputValue(), 'vtt')
+    assert.ok(await $('#format').evaluate(el => el === document.activeElement))
+    assert.ok(await $('#useVtt').isHidden())
+    const literal = await download('left.bilingual.vtt')
+    assert.deepEqual(loom.parse(literal).map(c => c.text), ['Gate <3>\n站台 <3>', 'Type <i> &amp;\n打印'])
+    await click('#lang')
+    await click('#export')
+    await $('#format').selectOption('srt')
+    assert.match(await $('#content .warn').innerText(), /1.*WebVTT/)
+    const plain = await download('left.bilingual.srt')
+    assert.match(plain, /Gate <3>\r\n站台 <3>/)
+    assert.match(plain, /Type <i> &amp;/)
+    await importByKey('A', 'replacement.vtt', a, 'Enter')
+    assert.equal(await $('#offset').inputValue(), '0')
+    await click('#less')
+    await importByKey('B', 'swap.vtt', b, 'Enter')
+    assert.equal(await $('#offset').inputValue(), '0')
+    await click('#sample')
+    await click('#accept')
+    assert.match(await $('#importHint').innerText(), /import subtitles/i)
     assert.deepEqual(failures, [])
     console.log('PASS offline sync, scene cuts, exclusions, review, playback, both project versions, bilingual layouts and identical SRT/VTT downloads.')
   } finally {

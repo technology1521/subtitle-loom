@@ -52,7 +52,8 @@
   // Decode caption formatting as text. No subtitle content is ever parsed as DOM.
   const entities = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'", nbsp: '\u00a0', lrm: '\u200e', rlm: '\u200f' }
   function plainText(value) {
-    return value.replace(/<\/?(?:[biucv]|font|ruby|rt|lang)\b[^>\n]*>|<\d[\d:.,]*>/gi, '')
+    // An inline timestamp has minutes, seconds and milliseconds. Keep numbers such as <3>.
+    return value.replace(/<\/?(?:[biucv]|font|ruby|rt|lang)\b[^>\n]*>|<(?:\d{2,}:)?[0-5]\d:[0-5]\d\.\d{3}>/gi, '')
       .replace(/&([a-z]+|#\d+|#x[\da-f]+);/gi, (raw, name) => {
         if (Object.hasOwn(entities, name)) return entities[name]
         if (name[0] !== '#') return raw
@@ -269,7 +270,7 @@
     const vtt = format === 'vtt'
     const sep = vtt ? '.' : ','
     const blocks = []
-    let clipped = 0, before = 0, overlap = 0, skipped = 0, end = 0
+    let clipped = 0, before = 0, overlap = 0, skipped = 0, ambiguous = 0, end = 0
     for (const row of rows) {
       let body = Array.from(order, key => row[key]).filter(Boolean).join('\n')
       if (!body || (!keep && order.length === 2 && (!row.a || !row.b))) { skipped++; continue }
@@ -279,11 +280,13 @@
       if (start < end) overlap++
       end = Math.max(end, row.end)
       if (vtt) body = body.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      // Keep SRT output literal. Count cues that would be interpreted differently on import.
+      else if (/[<&]/.test(body) && plainText(body) !== body) ambiguous++
       const number = vtt ? '' : (blocks.length + 1) + '\n'
       blocks.push(number + time(start, sep) + ' --> ' + time(row.end, sep) + '\n' + body)
     }
     const text = (vtt ? 'WEBVTT\n\n' : '') + blocks.join('\n\n') + '\n'
-    return { text: vtt ? text : text.replace(/\n/g, '\r\n'), count: blocks.length, clipped, before, overlap, skipped }
+    return { text: vtt ? text : text.replace(/\n/g, '\r\n'), count: blocks.length, clipped, before, overlap, skipped, ambiguous }
   }
 
   // A project keeps the original files untouched. Only edited rows need a

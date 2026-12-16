@@ -181,6 +181,7 @@
   function render() {
     show('title', state.sample ? t('sampleName') : stem() || t('untitled'))
     $('sampleBadge').hidden = !state.sample
+    $('importHint').hidden = !state.sample
     for (const side of ['A', 'B']) {
       const track = state[side.toLowerCase()]
       const button = $('file' + side)
@@ -189,6 +190,9 @@
       show('name' + side, track.name || t('file'))
       show('count' + side, (track.name ? t('cues', { n: track.cues.length }) + ' · ' : '') +
         (track.name ? (/\.vtt$/i.test(track.name) ? 'VTT' : 'SRT') : 'SRT / VTT'))
+      button.setAttribute('aria-label', button.title + ' · ' + $('count' + side).textContent)
+      if (state.sample) button.setAttribute('aria-describedby', 'importHint')
+      else button.removeAttribute('aria-describedby')
     }
     $('offset').value = state.offset
     for (const id of ['less', 'offset', 'more']) $(id).disabled = !state.b.cues.length
@@ -219,8 +223,10 @@
       const track = { name: file.name, source, cues: Loom.parse(source) }
       confirmChange(() => {
         const base = state.sample ? { a: emptyTrack(), b: emptyTrack(), preferences: defaultPreferences() } : state
+        // A reference added for the first time does not replace the already timed B track.
+        const firstA = side === 'a' && !base.a.cues.length && base.b.cues.length > 0
         try {
-          recalculate({ ...base, [side]: track, sample: false, ...original() })
+          recalculate({ ...base, [side]: track, sample: false, ...(firstA ? {} : original()) })
         } catch (err) { notify(err.code || 'fileFail', err) }
       })
       if (modal.open) await new Promise(resolve => modal.addEventListener('close', resolve, { once: true }))
@@ -883,7 +889,15 @@
     const summary = node('p')
     const preview = node('pre')
     const warning = node('p', 'warn')
-    content.append(options, wrap, summary, preview, warning)
+    warning.setAttribute('role', 'status')
+    const useVtt = node('button', '', t('useVtt'))
+    useVtt.id = 'useVtt'
+    useVtt.onclick = () => {
+      format.value = 'vtt'
+      refresh()
+      format.focus()
+    }
+    content.append(options, wrap, summary, preview, warning, useVtt)
     let result
     const button = actions('', () => {
       const type = format.value === 'vtt' ? 'text/vtt' : 'application/x-subrip'
@@ -894,6 +908,8 @@
       state.preferences = { format: format.value, order: order.value, keep: keep.checked }
       result = Loom.output(rows, state.preferences)
       const warnings = []
+      if (result.ambiguous) warnings.push(t('srtAmbiguous', { n: result.ambiguous }))
+      useVtt.hidden = !result.ambiguous
       const omitted = state.b.cues.length - corrected.length
       if (omitted) warnings.push(t('omitted', { n: omitted }))
       for (const [prop, key] of [['skipped', 'skipped'], ['before', 'removed'], ['clipped', 'clipped'], ['overlap', 'overlap']]) {
