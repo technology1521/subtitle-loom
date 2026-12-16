@@ -347,3 +347,7 @@ dialog::backdrop { background: #040709ac; backdrop-filter: blur(3px); }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+footer { flex-wrap: wrap; row-gap: 8px; }
+.source-repo { color: inherit; font-weight: 650; white-space: nowrap; text-underline-offset: 3px; }
+.source-repo:hover { text-decoration-thickness: 2px; }
