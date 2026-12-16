@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#14181c">
+  <meta name="description" content="Align two subtitle tracks by time, repair drift, review missing translations and export bilingual SRT or WebVTT. Runs offline.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Subtitle Loom — Bilingual subtitle editor</title>
+  <link rel="icon" type="image/svg+xml" href="loom.svg">
+  <link rel="stylesheet" href="studio.css">
+  <script defer src="loom.js"></script>
+  <script defer src="sample.js"></script>
+  <script defer src="locale.js"></script>
+  <script defer src="studio.js"></script>
+</head>
+<body>
+  <header>
+    <nav class="frame">
+      <h1><img src="loom.svg" width="35" height="35" alt="">Subtitle Loom</h1>
+      <span class="privacy"><i data-i="lock"></i><span data-key="local"></span></span>
+      <button id="help" class="quiet"><i data-i="help"></i><span data-key="help"></span></button>
+      <button id="lang" class="quiet"><i data-i="globe"></i><span data-key="lang"></span></button>
+      <button id="export" class="primary"><i data-i="download"></i><span data-key="export"></span></button>
+    </nav>
+  </header>
+
+  <main class="frame">
+    <noscript>Enable JavaScript to run the editor offline. 请启用 JavaScript。</noscript>
+    <div class="project">
+      <h2 id="title"></h2><span id="sampleBadge" data-key="sample"></span>
+      <div class="space"></div>
+      <button id="sample" class="quiet"><i data-i="replay"></i><span data-key="reload"></span></button>
+      <button id="new" class="quiet"><i data-i="plus"></i><span data-key="new"></span></button>
+    </div>
+
+    <div class="workspace">
+      <section class="desk panel" aria-label="Tracks">
+        <div id="inputs">
+          <button id="fileA" class="drop">
+            <strong class="chip a">A</strong>
+            <span><b id="nameA"></b><small id="countA"></small></span><i data-i="file"></i>
+          </button>
+          <button id="swap" class="icon" data-label="swap"><i data-i="swap"></i></button>
+          <button id="fileB" class="drop">
+            <strong class="chip b">B</strong>
+            <span><b id="nameB"></b><small id="countB"></small></span><i data-i="file"></i>
+          </button>
+          <input type="file" id="openA" accept=".srt,.vtt,text/vtt,application/x-subrip" hidden>
+          <input type="file" id="openB" accept=".srt,.vtt,text/vtt,application/x-subrip" hidden>
+        </div>
+        <div class="timeline">
+          <canvas id="timeline" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0" data-label="timeline"></canvas>
+        </div>
+        <div class="sync">
+          <label for="offset" data-key="offset"></label>
+          <div class="steps">
+            <button id="less" class="icon" data-label="less"><i data-i="minus"></i></button>
+            <input id="offset" type="number" min="-3599999999" max="3599999999" step="1" value="0">
+            <span>ms</span>
+            <button id="more" class="icon" data-label="more"><i data-i="plus"></i></button>
+          </div>
+          <button id="anchors"><i data-i="sync"></i><span data-key="two"></span><span id="rate"></span></button>
+          <button id="reset" class="icon quiet" data-label="reset"><i data-i="undo"></i></button>
+        </div>
+      </section>
+
+      <section class="monitor panel" data-label="preview">
+        <div id="screen">
+          <video id="video" playsinline preload="metadata" hidden></video>
+          <button id="movie"><i data-i="video"></i><span data-key="video"></span></button>
+          <input type="file" id="pickMovie" accept="video/*" hidden>
+          <div id="captions"><span id="lineA" dir="auto"></span><span id="lineB" dir="auto"></span></div>
+        </div>
+        <div class="transport">
+          <button id="prev" class="icon quiet" data-label="prev"><i data-i="prev"></i></button>
+          <button id="play" class="icon" data-label="play"><i data-i="play"></i></button>
+          <button id="next" class="icon quiet" data-label="next"><i data-i="next"></i></button>
+          <div id="clock"><b id="current"></b><span>/</span><span id="end"></span></div>
+          <button id="full" class="icon quiet" data-label="full"><i data-i="full"></i></button>
+        </div>
+      </section>
+    </div>
+
+    <section class="sheet panel">
+      <div class="toolbar">
+        <h3 data-key="sheet"></h3>
+        <div id="filters">
+          <button data-filter="all" aria-pressed="true"><span data-key="all"></span><b id="numAll"></b></button>
+          <button data-filter="joins" aria-pressed="false"><span data-key="joins"></span><b id="numJoins"></b></button>
+          <button data-filter="review" aria-pressed="false"><span data-key="review"></span><b id="numReview"></b></button>
+        </div>
+        <label class="search"><i data-i="search"></i><input id="search" type="search" data-label="search"></label>
+      </div>
+      <div class="columns labels">
+        <span>#</span>
+        <span data-key="time"></span>
+        <span class="a"><i></i><span data-key="a"></span></span>
+        <span class="b"><i></i><span data-key="b"></span></span>
+        <span data-key="match"></span>
+      </div>
+      <div id="rows"></div>
+      <div class="pager">
+        <span id="total"></span>
+        <button id="back" class="icon" data-label="back"><i data-i="left"></i></button>
+        <button id="forward" class="icon" data-label="forward"><i data-i="right"></i></button>
+      </div>
+    </section>
+    <footer><span data-key="privacy"></span><span data-key="keys"></span></footer>
+    <p id="notice" role="status" hidden></p>
+  </main>
+
+  <dialog id="modal">
+    <div class="modal-top"><h3 id="dialogTitle"></h3><button class="icon quiet" id="close" data-label="close"><i data-i="x"></i></button></div>
+    <div id="content"></div>
+  </dialog>
+</body>
+</html>

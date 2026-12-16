@@ -1,0 +1,59 @@
+# Subtitle Loom
+
+[简体中文](README.zh-CN.md) · [Download ZIP](https://github.com/technology1521/subtitle-loom/archive/refs/heads/main.zip) · [MIT license](LICENSE)
+
+**Turn two out-of-sync subtitle files into one bilingual SRT or WebVTT.** Match by time, fix drifting dialogue with two anchors, and check the result against a local video. Open the editor offline in a browser. No account, upload, or build step.
+
+![Subtitle Loom showing the two tracks, a local bilingual preview and grouped cues in The Last Ferry](docs/editor.png)
+
+## Try the 30-second repair
+
+1. Download this repository with **Code → Download ZIP**, extract it and double-click **`index.html`**. Keep the adjacent files together.
+2. Open **Two-point sync** in the built-in short story *The Last Ferry*. The translation starts 372 ms late. By the last line, it is 1,332 ms late.
+3. Choose **Apply timing**. The two preset anchor pairs bring **Unpaired** from **5 to 2**. Inspect **Grouped** to see one line split into two, and the reverse.
+4. Select **Unpaired**. The horn and the laugh exist in only one language each. Click **+ Add text** to translate either one by hand, or keep the original sound cue.
+5. Choose **Export** and check the preview. With both unpaired lines untouched, you get 15 cues if you keep them, or 13 if you exclude them.
+
+## Use your own subtitles
+
+| What you see | What to do |
+| --- | --- |
+| Two files with different line counts | Drop the reference on A and the other language on B. Opening your first file clears both sample tracks. |
+| Every B line appears half a second late | Set **B offset** to `-500` ms. The ± buttons adjust by 100 ms. |
+| The beginning matches but the end drifts | Open **Two-point sync** and use **Choose by dialogue** to search each original file. Pick the same spoken line in both tracks near the beginning, then another near the end. You can also type the start times. |
+| You want to check a scene | Select **Open video**, choose a local file that your browser can play, then click a timecode. Drag the playhead to scrub. |
+| A translation is missing or awkward | Finish timing first. Filter by **Unpaired** or **Grouped**, then use the pencil to edit the output text. Timing changes and file replacements rebuild the sheet. |
+| You need the other language on top | Change the line order in **Export**. Swapping the input tracks instead changes the timing reference and resets sync. |
+
+Press **Space** to play or pause when focus is on the page. Use **← / →** for adjacent cues, or to move one second when the timeline has focus. **Esc** closes an expanded preview or dialog.
+
+## How matching works
+
+A is the timing reference. Applying two-point sync calculates a linear map from the two original B starts to the corresponding A starts. This replaces the previous offset. You can then add a small offset in milliseconds.
+
+```text
+rate = (a2 - a1) / (b2 - b1)
+corrected B time = round(a1 + (B time - b1) × rate + offset)
+```
+
+The engine sweeps the two timelines and considers intervals that overlap by at least half of the shorter cue. It chooses a sequence of matches in chronological order, favoring stronger overlaps. A single cue may span several consecutive cues in the other track when each of those overlaps by at least 60% of its own duration. Grouped output runs from the earliest matched A start to the latest matched A end. Unpaired B cues retain their corrected times.
+
+## Files, privacy and limits
+
+- The editor runs from local files. It uses no remote fonts, trackers or external services. Local video is used only for preview. It is never encoded into the download.
+- **Export before closing or refreshing.** Work lives in this tab. Search and filters affect the view. Export uses the whole sheet and the selected unpaired-line option.
+- Input accepts ordinary SRT and WebVTT in UTF-8 or BOM-marked UTF-16. Output is UTF-8 plain text. Formatting, speaker tags, cue identifiers, styling and positioning are discarded. Use a recent desktop browser for local files.
+- Matching uses timestamps only. Check ambiguous overlaps and edits between different cuts. The tool neither transcribes nor translates. During overlaps the later cue takes preview priority. The export reports overlaps, trims negative starts to zero, and skips cues ending at or before zero.
+- Each input is limited to 16 MiB and 50,000 cues. Highly overlapping tracks stop after 300,000 intersecting pairs. Split unusually dense inputs into shorter sections.
+
+## Development
+
+All runtime files are static. Serve the project directory as-is or open `index.html` directly. The sample dialogue and ferry illustration are original and included under the project license.
+
+Run engine tests with Node.js 20 or newer.
+
+```sh
+node --test tests/loom.test.cjs
+```
+
+For the optional offline browser check, make Playwright and its Chromium browser available to Node, then run `node tests/browser.cjs`. Set `LOOM_BROWSER=chrome` to use an installed Chrome instead. The test imports files, edits a missing translation, plays the sample, checks both language layouts and reads the downloaded SRT and VTT files.
